@@ -19,9 +19,9 @@ resource "aws_s3_bucket" "tf_state" {
   force_destroy = true
 
   tags = {
-    Name        = "Terraform State Bucket"
-    Project     = "aws-devops-enterprise-platform"
-    ManagedBy   = "Terraform-Bootstrap"
+    Name      = "Terraform State Bucket"
+    Project   = "aws-devops-enterprise-platform"
+    ManagedBy = "Terraform-Bootstrap"
   }
 }
 

@@ -1,0 +1,13 @@
+﻿---
+bastion_security_packages:
+  - fail2ban
+  - ufw
+  - postgresql-client
+  - jq
+  - curl
+  - unzip
+  - git
+  - unattended-upgrades
+
+ssh_password_authentication: "no"
+ssh_permit_root_login: "no"
