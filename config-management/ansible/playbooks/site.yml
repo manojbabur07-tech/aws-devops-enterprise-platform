@@ -1,0 +1,6 @@
+﻿---
+- name: Harden AWS Bastion & Management Hosts
+  hosts: bastion
+  become: true
+  roles:
+    - bastion-hardening

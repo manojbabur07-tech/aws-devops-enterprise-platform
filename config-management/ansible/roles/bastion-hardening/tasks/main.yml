@@ -1,0 +1,26 @@
+﻿---
+- name: Install security and DevOps utility packages
+  ansible.builtin.apt:
+    name: "{{ bastion_security_packages }}"
+    state: present
+    update_cache: true
+
+- name: Enforce key-only SSH authentication
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PasswordAuthentication'
+    line: "PasswordAuthentication {{ ssh_password_authentication }}"
+  notify: Restart SSH
+
+- name: Disable direct root SSH login
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PermitRootLogin'
+    line: "PermitRootLogin {{ ssh_permit_root_login }}"
+  notify: Restart SSH
+
+- name: Ensure fail2ban brute-force protection is enabled and active
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
