@@ -1,0 +1,6 @@
+﻿apiVersion: v2
+name: backend-api
+description: Production multi-environment Helm chart for enterprise backend-api
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

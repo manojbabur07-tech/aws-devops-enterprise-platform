@@ -1,0 +1,7 @@
+﻿replicaCount: 1
+appEnv: staging
+hpa:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 2
+  targetCPUUtilizationPercentage: 70

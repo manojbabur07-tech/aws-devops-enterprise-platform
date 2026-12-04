@@ -1,0 +1,106 @@
+﻿pipeline {
+    agent any
+
+    parameters {
+        choice(name: 'TARGET_ENV', choices: ['qa', 'staging', 'prod'], description: 'Target EKS Helm Environment')
+        string(name: 'IMAGE_TAG', defaultValue: '1.0.1', description: 'Immutable Semantic Version Tag for ECR')
+    }
+
+    environment {
+        AWS_REGION      = 'ap-south-1'
+        AWS_ACCOUNT_ID  = '279690417223'
+        ECR_REGISTRY    = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        ECR_REPO        = 'enterprise-devops/backend-api'
+        EKS_CLUSTER     = 'enterprise-devops-eks'
+        SERVICE_DIR     = 'services/backend-api'
+        HELM_CHART_DIR  = 'deploy/helm/backend-api'
+    }
+
+    stages {
+        stage('1. Checkout SCM') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('2. Dependency & Syntax Validation') {
+            steps {
+                dir("${SERVICE_DIR}") {
+                    sh '''
+                        npm install --omit=dev
+                        node --check server.js
+                    '''
+                }
+            }
+        }
+
+        stage('3. SonarQube Static Code Analysis') {
+            steps {
+                withSonarQubeEnv('SonarQube-Server') {
+                    sh """
+                        sonar-scanner \
+                          -Dsonar.projectKey=enterprise-backend-api \
+                          -Dsonar.sources=${SERVICE_DIR} \
+                          -Dsonar.exclusions=**/node_modules/**
+                    """
+                }
+            }
+        }
+
+        stage('4. Build Multi-Stage Non-Root Docker Image') {
+            steps {
+                dir("${SERVICE_DIR}") {
+                    sh "docker build -t ${ECR_REGISTRY}/${ECR_REPO}:${params.IMAGE_TAG} ."
+                }
+            }
+        }
+
+        stage('5. Trivy Container Vulnerability Scan') {
+            steps {
+                sh """
+                    trivy image --exit-code 1 --severity CRITICAL \
+                      --no-progress ${ECR_REGISTRY}/${ECR_REPO}:${params.IMAGE_TAG}
+                """
+            }
+        }
+
+        stage('6. Push Immutable Image to Amazon ECR') {
+            steps {
+                withAWS(credentials: 'aws-devops-creds', region: "${AWS_REGION}") {
+                    sh """
+                        aws ecr get-login-password --region ${AWS_REGION} | \
+                          docker login --username AWS --password-stdin ${ECR_REGISTRY}
+                        docker push ${ECR_REGISTRY}/${ECR_REPO}:${params.IMAGE_TAG}
+                    """
+                }
+            }
+        }
+
+        stage('7. Deploy to Amazon EKS via Helm (Atomic Rollback)') {
+            steps {
+                withAWS(credentials: 'aws-devops-creds', region: "${AWS_REGION}") {
+                    sh """
+                        aws eks update-kubeconfig --region ${AWS_REGION} --name ${EKS_CLUSTER}
+                        helm upgrade --install backend-api ${HELM_CHART_DIR} \
+                          -n ${params.TARGET_ENV} --create-namespace \
+                          -f ${HELM_CHART_DIR}/values-${params.TARGET_ENV}.yaml \
+                          --set image.tag=${params.IMAGE_TAG} \
+                          --atomic --timeout 3m
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployment succeeded: ${ECR_REPO}:${params.IMAGE_TAG} -> EKS namespace [${params.TARGET_ENV}]"
+        }
+        failure {
+            echo "Pipeline failed! Helm --atomic automatically rolled back any unhealthy release."
+        }
+        always {
+            sh "docker rmi ${ECR_REGISTRY}/${ECR_REPO}:${params.IMAGE_TAG} || true"
+        }
+    }
+}

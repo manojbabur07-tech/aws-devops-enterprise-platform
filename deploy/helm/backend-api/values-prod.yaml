@@ -1,0 +1,7 @@
+﻿replicaCount: 2
+appEnv: prod
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 65
